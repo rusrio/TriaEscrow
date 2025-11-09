@@ -1,0 +1,238 @@
+// prisma/schema.prisma
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum OfferStatus {
+  PUBLISHED
+  PAUSED
+  REMOVED
+}
+
+enum OfferType {
+  BUY
+  SELL
+}
+
+enum OrderStatus {
+  PENDING
+  CREATED
+  FIAT_PAID
+  APPEAL
+  REFUNDED
+  CANCELLED
+  RELEASED
+}
+
+enum AssetType {
+  NATIVE
+  ERC20
+  ERC721
+}
+
+enum MessageType {
+  TEXT
+  SYSTEM
+  IMAGE
+}
+
+// ✅ Nuevo enum para roles de rating
+enum RatingRole {
+  BUYER
+  MERCHANT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  address      String   @unique
+  displayName  String?
+  bio          String?
+
+  avgRatingAsBuyer       Float @default(0)
+  avgRatingAsMerchant    Float @default(0)
+  totalRatingsAsBuyer    Int   @default(0)
+  totalRatingsAsMerchant Int   @default(0)
+  totalTrades            Int   @default(0)
+  successfulTrades       Int   @default(0)
+
+  offers       Offer[]
+  orders       Order[]  @relation("UserOrders")
+
+  sentMessages ChatMessage[] @relation("SentMessages")
+
+  ratingsGiven    Rating[] @relation("RatingsGiven")
+  ratingsReceived Rating[] @relation("RatingsReceived")
+  
+  notifications          Notification[]
+
+  @@index([address])
+}
+
+model Offer {
+  id              String      @id @default(cuid())
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  type            OfferType  
+  chainId         Int         @default(31337)
+  assetType       AssetType
+  tokenSymbol     String?
+  amount          String?
+  currency        String?
+  nftContract     String?
+  nftTokenId      String?
+  description     String?
+  method          String?
+  minAmountFiat   String?
+  maxAmountFiat   String?
+  fiatCurrency    String?
+  status          OfferStatus   @default(PUBLISHED)
+
+  merchant        User         @relation(fields: [merchantId], references: [id])
+  merchantId      String
+
+  orders          Order[]
+
+  @@index([status, assetType])
+  @@index([chainId])
+  @@index([merchantId])
+  @@index([currency])
+  @@index([nftContract])
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  offerId        String
+  offer          Offer       @relation(fields: [offerId], references: [id])
+
+  chainId        Int
+  contractAddr   String
+  sender         String
+  recipient      String
+  txHash         String?      @unique
+  orderIdOnChain String?
+  status         OrderStatus  @default(PENDING)
+
+  assetType      AssetType
+  amount         String?
+  currency       String?
+  nftContract    String?
+  nftTokenId     String?
+
+  // Relación con User (comprador)
+  user           User         @relation("UserOrders", fields: [userId], references: [id])
+  userId         String
+
+  messages       ChatMessage[]
+
+  // ✅ Relación con Rating (uno-a-uno)
+  rating         Rating?
+
+  @@index([chainId, contractAddr])
+  @@index([status, createdAt])
+  @@index([orderIdOnChain])
+  @@index([sender])
+  @@index([recipient])
+  @@index([userId])
+  @@index([offerId])
+}
+
+model IndexCheckpoint {
+  id           String   @id @default(cuid())
+  chainId      Int
+  contractAddr String
+  lastBlock    BigInt   @default(0)
+
+  @@unique([chainId, contractAddr])
+}
+
+model ChatMessage {
+  id          String      @id @default(cuid())
+  createdAt   DateTime    @default(now())
+  orderId     String
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  
+  senderId    String
+  sender      User        @relation("SentMessages", fields: [senderId], references: [id])
+  
+  content     String      @db.Text
+  type        MessageType @default(TEXT)
+  imageUrl    String?
+  
+  // Para tracking de lectura
+  readBy      String[]    @default([])
+  
+  @@index([orderId, createdAt])
+  @@index([senderId])
+}
+
+model Rating {
+  id          String      @id @default(cuid())
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  orderId     String      @unique
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  
+  fromUserId  String
+  fromUser    User        @relation("RatingsGiven", fields: [fromUserId], references: [id])
+  
+  toUserId    String
+  toUser      User        @relation("RatingsReceived", fields: [toUserId], references: [id])
+  
+  communicationScore Int @default(0)
+  speedScore         Int @default(0)
+  trustScore         Int @default(0)
+  overallScore       Float @default(0)
+  
+  comment     String?  @db.Text
+  
+  role        RatingRole
+  
+  @@index([toUserId])
+  @@index([fromUserId])
+  @@index([orderId])
+  @@index([role])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String   // Usuario que recibe la notificación
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type      NotificationType
+  title     String
+  message   String
+  link      String?  // URL a donde llevar al usuario
+  
+  read      Boolean  @default(false)
+  
+  // Metadata adicional (JSON para flexibilidad)
+  metadata  Json?    // { orderId, messageId, etc. }
+  
+  createdAt DateTime @default(now())
+  
+  @@index([userId, read])
+  @@index([userId, createdAt])
+}
+
+enum NotificationType {
+  NEW_MESSAGE
+  ORDER_STATUS_CHANGED
+  APPEAL_OPENED
+  APPEAL_RESOLVED
+  ORDER_COMPLETED
+  NEW_REVIEW
+  PAYMENT_MARKED
+  ESCROW_RELEASED
+}

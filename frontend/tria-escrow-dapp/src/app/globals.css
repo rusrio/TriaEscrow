@@ -1,0 +1,27 @@
+/* app/globals.css */
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: #0a0e12;
+  color: white;
+}
+
+@layer base {
+  select {
+    @apply bg-gray-800 text-gray-200 border border-gray-600;
+  }
+  
+  select option {
+    @apply bg-white text-gray-900;
+  }
+  
+  select option:checked {
+    @apply bg-blue-500 text-white;
+  }
+}
