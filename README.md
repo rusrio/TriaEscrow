@@ -1,62 +1,54 @@
-# P2P Escrow Marketplace
+# TriaEscrow
+## TriaEscrow is a decentralized application (DApp) that facilitates secure, trustless transactions between two parties.
 
-A decentralized marketplace for buying and selling stablecoins with smart contract escrow, multi-chain support, and built-in dispute resolution.
+The protocol acts as an impartial automated intermediary. It holds funds in a smart contract until the buyer confirms the receipt of goods or services, ensuring that the seller is paid only when the terms of the agreement are met.
 
-## What It Does
+# System Overview
+The application is divided into two main components:
 
-This is a peer-to-peer trading platform where users can:
-- Post offers to buy or sell stablecoins (USDT, USDC, DAI)
-- Match with traders and execute deals through trustless escrow
-- Handle fiat payments off-chain while crypto stays locked on-chain
-- Resolve disputes through an appeals system when things go wrong
+Smart Contracts: Solidity contracts ensuring the secure locking and release of assets.
 
-The escrow lives entirely on EVM-compatible chains. No central authority can touch the funds.
+Frontend: A web interface allowing users to interact with the escrow protocol easily.
 
-## Why This Exists
+# Smart Contract Logic
+The core logic revolves around a state machine that tracks the status of a transaction (Created, Locked, Release, or Refunded). The contract ensures that funds cannot be moved unless specific conditions—digitally signed by the involved parties—are met.
 
-Most P2P platforms either custody your funds. This project combines:
-- Non-custodial escrow (you always control your keys)
-- Clean, modern interface built with Next.js
-- Multi-network support (Ethereum, Base, Binance Smart Chain , etc.)
-- Proper state management for order lifecycle
+# Escrow Flow
+The following diagram illustrates the lifecycle of a standard transaction within the smart contract.
 
-## How It Works
+graph TD
+    subgraph Creation_Payment [Creation & Payment]
+        A[1. Buyer: create*Escrow] --> B{Asset Type?};
+        B -- NATIVE / ERC20 --> C[Contract: Locks Amount + Fee];
+        B -- ERC721 --> C;
+        C --> D(State: CREATED);
+        D --> E[2. Seller: markEscrowAsPaid];
+        E --> F(State: FIAT_PAID);
+    end
 
-**Creating an Offer:**
-1. Connect your wallet
-2. Choose whether you're buying or selling
-3. Select your stablecoin and amount
-4. Set your fiat payment method and limits
-5. Publish to the marketplace
+    subgraph Settlement [Settlement]
+        F --> G{Status: FIAT_PAID?};
+        G -- Yes --> H[3. Buyer: releaseEscrow];
+        H --> I(State: RELEASED);
+        I --> J[Contract: Transfer Asset to Seller];
+    end
 
-**Taking an Offer:**
-1. Browse the marketplace (filter by network, currency, payment method)
-2. Accept an offer that matches your needs
-3. Deposit crypto into escrow (if you're the seller)
-4. Complete fiat payment off-chain
-5. Merchant releases escrow once fiat is confirmed
+    subgraph Dispute_Cancellation [Dispute & Cancellation]
+        D --> L[4a. Buyer: cancelEscrow];
+        L --> M(State: CANCELLED);
+        M --> N[Contract: Refund Buyer];
 
-**If Something Goes Wrong:**
-- Either party can open an appeal
-- Escrow freezes until an admin reviews
-- Resolution happens on-chain
-
-## Tech Stack
-
-- **Frontend**: Next.js 14 with App Router, TypeScript, Tailwind CSS, Wagmi + Viem for wallet interactions
-- **Backend**: Prisma ORM with PostgreSQL
-- **Smart Contracts**: Solidity escrow contract with ERC20 support
-- **Auth**: Web3 wallet-based authentication
-
-## Smart Contract Features
-
-The escrow contract handles:
-- Creating ERC20 escrows with whitelisted tokens
-- Marking payments as sent (buyer action)
-- Releasing funds (merchant action)
-- Refunding when needed
-- Freezing escrow during appeals
-- Admin resolution for disputes
-
-Only whitelisted stablecoins can be used to keep things simple and safe.
-
+        F --> O[4b. Buyer OR Seller: appealEscrow];
+        D --> O;
+        O --> P(State: APPEAL);
+        P --> Q[5. Owner: refundEscrow];
+        Q --> R(State: REFUNDED);
+        R --> S[Contract: Refund Buyer];
+    end
+    
+    style D fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    style F fill:#fff9c4,stroke:#fbc02d,stroke-width:2px
+    style I fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+    style M fill:#ffebee,stroke:#c62828,stroke-width:2px
+    style P fill:#f3e5f5,stroke:#7b1fa2,stroke-width:2px
+    style R fill:#ffebee,stroke:#c62828,stroke-width:2px
