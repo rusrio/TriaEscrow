@@ -16,6 +16,7 @@ The core logic revolves around a state machine that tracks the status of a trans
 # Escrow Flow
 The following diagram illustrates the lifecycle of a standard transaction within the smart contract.
 
+```mermaid
 graph TD
     subgraph Creation_Payment [Creation & Payment]
         A[1. Buyer: create*Escrow] --> B{Asset Type?};
